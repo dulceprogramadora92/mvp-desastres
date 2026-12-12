@@ -1,0 +1,232 @@
+/**
+ * Backend Google Apps Script para múltiples pestañas CRUD:
+ * Eventos, EDAN_Desastres, Vigilancia_Pandemias y Registro_Accidentes.
+ * Valida correo en lista blanca + clave operativa y preserva fórmulas en hojas calculadas.
+ * Es código en JS
+ */
+
+const NOMBRE_PESTANA_LISTA_BLANCA = 'Lista_Blanca';
+
+const LISTA_BLANCA_RESPALDO = [
+  'coordinador@ong.org',
+  'operador1@ong.org'
+];
+
+const CLAVE_OPERATIVA_MVP = 'ONG-2026-ACCESO';
+
+const ESQUEMAS_HOJAS = {
+  Eventos: {
+    idCampo: 'ID_Evento',
+    columnas: [
+      'ID_Evento', 'Categoria', 'Subtipo', 'Fecha_Hora_Inicio',
+      'Ubicacion_Geografica', 'Nivel_Alerta', 'Estado_Evento'
+    ]
+  },
+  EDAN_Desastres: {
+    idCampo: 'ID_Reporte',
+    columnas: [
+      'ID_Reporte', 'ID_Evento', 'Fecha_Corte', 'Fallecidos', 'Heridos',
+      'Desaparecidos', 'Damnificados', 'En_Albergues', 'Viviendas_Afectadas',
+      'Viviendas_Destruidas', 'Vias_Bloqueadas', 'Agua', 'Electricidad',
+      'Comunicaciones', 'Salud', 'Necesidades_Prioritarias'
+    ]
+  },
+  Vigilancia_Pandemias: {
+    idCampo: 'ID_Corte',
+    columnas: [
+      'ID_Corte', 'ID_Evento', 'Fecha_Reporte', 'Zona_Sector',
+      'Sospechosos', 'Confirmados_Nuevos', 'Confirmados_Acumulados',
+      'Activos', 'Recuperados', 'Fallecidos',
+      'Camas_Generales_Ocupadas', 'Camas_Generales_Totales',
+      'Camas_UCI_Ocupadas', 'Camas_UCI_Totales'
+    ]
+  },
+  Registro_Accidentes: {
+    idCampo: 'ID_Siniestro',
+    columnas: [
+      'ID_Siniestro', 'ID_Evento', 'Hora_Llamada', 'Hora_Arribo_Sitio',
+      'Tiempo_Respuesta', 'Triaje_Rojo', 'Triaje_Amarillo',
+      'Triaje_Verde', 'Triaje_Negro', 'Vehiculos_Involucrados',
+      'Materiales_Peligrosos', 'Hospitales_Destino', 'Unidades_Desplegadas'
+    ]
+  }
+};
+
+function respuestaJson(payload) {
+  return ContentService
+    .createTextOutput(JSON.stringify(payload))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function obtenerCorreosListaBlanca() {
+  const correos = new Set(LISTA_BLANCA_RESPALDO.map((c) => String(c).toLowerCase().trim()));
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const hojaLista = ss.getSheetByName(NOMBRE_PESTANA_LISTA_BLANCA);
+
+  if (hojaLista && hojaLista.getLastRow() >= 1) {
+    const valores = hojaLista.getRange(1, 1, hojaLista.getLastRow(), 1).getValues().flat();
+    valores.forEach((celda) => {
+      const limpio = String(celda || '').toLowerCase().trim();
+      if (limpio && limpio.includes('@')) {
+        correos.add(limpio);
+      }
+    });
+  }
+  return correos;
+}
+
+function validarAcceso(correo, clave) {
+  const correoLimpio = String(correo || '').toLowerCase().trim();
+  const claveLimpia = String(clave || '').trim();
+
+  if (!correoLimpio || !claveLimpia) {
+    return { ok: false, mensaje: 'Faltan credenciales de correo o clave.' };
+  }
+  if (claveLimpia !== CLAVE_OPERATIVA_MVP) {
+    return { ok: false, mensaje: 'Clave operativa incorrecta.' };
+  }
+  if (!obtenerCorreosListaBlanca().has(correoLimpio)) {
+    return { ok: false, mensaje: `El correo ${correoLimpio} no está en la lista blanca.` };
+  }
+  return { ok: true, correo: correoLimpio };
+}
+
+function obtenerEsquemaYHoja(nombreHoja) {
+  const nombre = String(nombreHoja || 'Eventos').trim();
+  const esquema = ESQUEMAS_HOJAS[nombre];
+  if (!esquema) {
+    throw new Error(`Pestaña no configurada en el esquema: "${nombre}".`);
+  }
+  const hoja = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(nombre);
+  if (!hoja) {
+    throw new Error(`No existe la pestaña "${nombre}" en Google Sheets.`);
+  }
+  return { nombre, esquema, hoja };
+}
+
+function buscarFilaPorId(hoja, idBuscado) {
+  const ultimaFila = hoja.getLastRow();
+  if (ultimaFila < 2) return -1;
+
+  const ids = hoja.getRange(2, 1, ultimaFila - 1, 1).getDisplayValues().flat();
+  const objetivo = String(idBuscado || '').trim().toUpperCase();
+
+  for (let i = 0; i < ids.length; i++) {
+    if (String(ids[i]).trim().toUpperCase() === objetivo) {
+      return i + 2;
+    }
+  }
+  return -1;
+}
+
+function construirFilaParaHoja(nombreHoja, esquema, datos, filaNumero) {
+  const obj = datos || {};
+  if (obj[esquema.idCampo]) {
+    obj[esquema.idCampo] = String(obj[esquema.idCampo]).trim().toUpperCase();
+  }
+  if (obj.ID_Evento) {
+    obj.ID_Evento = String(obj.ID_Evento).trim().toUpperCase();
+  }
+
+  return esquema.columnas.map((col) => {   
+    if (nombreHoja === 'Registro_Accidentes' && col === 'Tiempo_Respuesta') {
+      return `=IFERROR((D${filaNumero}-C${filaNumero})*1440, "")`;
+    }
+    return obj[col] !== undefined ? obj[col] : '';
+  });
+}
+
+function doGet(e) {
+  try {
+    const params = (e && e.parameter) || {};
+    const auth = validarAcceso(params.correo, params.clave);
+    if (!auth.ok) {
+      return respuestaJson({ ok: false, mensaje: auth.mensaje });
+    }
+
+    const { esquema, hoja } = obtenerEsquemaYHoja(params.hoja || 'Eventos');
+    const ultimaFila = hoja.getLastRow();
+    if (ultimaFila < 2) {
+      return respuestaJson({ ok: true, datos: [] });
+    }
+
+    const filas = hoja.getRange(2, 1, ultimaFila - 1, esquema.columnas.length).getDisplayValues();
+    const registros = filas
+      .filter((fila) => String(fila[0] || '').trim() !== '')
+      .map((fila) => {
+        const item = {};
+        esquema.columnas.forEach((col, idx) => {
+          item[col] = fila[idx];
+        });
+        return item;
+      });
+
+    return respuestaJson({ ok: true, datos: registros });
+  } catch (err) {
+    return respuestaJson({ ok: false, mensaje: `Error en doGet: ${err.message}` });
+  }
+}
+
+function doPost(e) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+
+  try {
+    const raw = e && e.postData && e.postData.contents ? e.postData.contents : '{}';
+    const cuerpo = JSON.parse(raw);
+
+    const auth = validarAcceso(cuerpo.correo, cuerpo.clave);
+    if (!auth.ok) {
+      return respuestaJson({ ok: false, mensaje: auth.mensaje });
+    }
+
+    const accion = String(cuerpo.accion || '').toLowerCase();
+    const { nombre, esquema, hoja } = obtenerEsquemaYHoja(cuerpo.hoja || 'Eventos');
+    const datos = cuerpo.datos || {};
+
+    if (accion === 'crear') {
+      const idNuevo = String(datos[esquema.idCampo] || '').trim().toUpperCase();
+      if (!idNuevo) {
+        return respuestaJson({ ok: false, mensaje: `El campo ${esquema.idCampo} es obligatorio.` });
+      }
+      if (buscarFilaPorId(hoja, idNuevo) !== -1) {
+        return respuestaJson({ ok: false, mensaje: `Ya existe un registro con ${esquema.idCampo} = ${idNuevo}.` });
+      }
+
+      const nuevaFilaNum = hoja.getLastRow() + 1;
+      const filaValores = construirFilaParaHoja(nombre, esquema, datos, nuevaFilaNum);
+      hoja.getRange(nuevaFilaNum, 1, 1, esquema.columnas.length).setValues([filaValores]);
+
+      return respuestaJson({ ok: true, mensaje: `Registro ${idNuevo} creado en ${nombre}.` });
+    }
+
+    if (accion === 'editar') {
+      const idObjetivo = cuerpo.id || datos[esquema.idCampo];
+      const filaNum = buscarFilaPorId(hoja, idObjetivo);
+      if (filaNum === -1) {
+        return respuestaJson({ ok: false, mensaje: `No se encontró ${idObjetivo} en ${nombre}.` });
+      }
+
+      const filaValores = construirFilaParaHoja(nombre, esquema, datos, filaNum);
+      hoja.getRange(filaNum, 1, 1, esquema.columnas.length).setValues([filaValores]);
+
+      return respuestaJson({ ok: true, mensaje: `Registro ${idObjetivo} actualizado en ${nombre}.` });
+    }
+
+    if (accion === 'eliminar') {
+      const filaNum = buscarFilaPorId(hoja, cuerpo.id);
+      if (filaNum === -1) {
+        return respuestaJson({ ok: false, mensaje: `No se encontró ${cuerpo.id} en ${nombre}.` });
+      }
+
+      hoja.deleteRow(filaNum);
+      return respuestaJson({ ok: true, mensaje: `Registro ${cuerpo.id} eliminado de ${nombre}.` });
+    }
+
+    return respuestaJson({ ok: false, mensaje: `Acción no soportada: ${accion}` });
+  } catch (err) {
+    return respuestaJson({ ok: false, mensaje: `Error en doPost: ${err.message}` });
+  } finally {
+    lock.releaseLock();
+  }
+}
