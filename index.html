@@ -1,0 +1,448 @@
+﻿<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gestión de Eventos y Emergencias — MVP ONG</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+  <!-- Encabezado principal institucional -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand-box">
+        <div class="brand-mark" aria-hidden="true">
+          <img src="img/CARITAS-VZLA_COLOR.png" height="50px" width="120px">
+        </div> 
+        <div>
+          <h1 class="app-title">Sala Situacional — Gestión de Emergencias</h1>
+          <p class="app-subtitle">Eventos, Evaluación EDAN, Vigilancia Epidemiológica y Accidentes</p>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <span id="estadoSesion" class="session-badge">Sesión: No iniciada</span>
+        <button type="button" id="btnAbrirLogin" class="btn btn-light btn-sm">Acceso / Login</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-container">
+
+    <!-- Login de operador (Lista blanca + clave operativa) -->
+    <section id="panelLogin" class="card login-card" aria-label="Acceso de operador">
+      <form id="formLogin" class="login-flex" novalidate>
+        <div class="form-group flex-grow">
+          <label for="loginCorreo">Correo institucional (Lista Blanca)</label>
+          <input type="email" id="loginCorreo" placeholder="operador@ong.org" autocomplete="email" required>
+        </div>
+        <div class="form-group flex-grow">
+          <label for="loginClave">Clave de acceso operativa</label>
+          <input type="password" id="loginClave" placeholder="Clave del equipo" autocomplete="current-password" required>
+        </div>
+        <div class="login-actions">
+          <button type="submit" id="btnIniciarSesion" class="btn btn-primary">Validar Acceso</button>
+          <button type="button" id="btnCerrarSesion" class="btn btn-outline oculto">Salir</button>
+        </div>
+      </form>
+      <p class="help-note">
+        Nota del MVP: Valida el correo contra la lista blanca en Google Apps Script. No sustituye OAuth corporativo de alta seguridad.
+      </p>
+    </section>
+
+    <!-- Mensajes de estado y alertas -->
+    <div id="mensajeSistema" class="alert-box oculto" role="alert"></div>
+
+    <!-- Navegación entre módulos / pestañas de Google Sheets -->
+    <nav class="tabs-bar" aria-label="Módulos de pestañas">
+      <button type="button" class="tab-btn activa" data-pestana="Eventos">Eventos</button>
+      <button type="button" class="tab-btn" data-pestana="EDAN_Desastres">EDAN_Desastres</button>
+      <button type="button" class="tab-btn" data-pestana="Vigilancia_Pandemias">Vigilancia_Pandemias</button>
+      <button type="button" class="tab-btn" data-pestana="Registro_Accidentes">Registro_Accidentes</button>
+    </nav>
+
+    <!-- Barra de acciones de la pestaña activa -->
+    <section class="toolbar-flex">
+      <div class="toolbar-info">
+        <strong>Pestaña activa:</strong> <span id="etiquetaPestanaActiva" class="mono-text">Eventos</span>
+        <span id="contadorRegistros" class="muted-text">• 0 registros cargados</span>
+      </div>
+      <div class="toolbar-buttons">
+        <button type="button" id="btnMostrar" class="btn btn-secondary">Mostrar / Actualizar</button>
+        <button type="button" id="btnExportarCsv" class="btn btn-outline">Exportar CSV</button>
+      </div>
+    </section>
+
+    <!-- Workspace Flexbox: Formulario + Tabla -->
+    <div class="workspace-flex">
+
+      <!-- Panel de Formulario Dinámico -->
+      <section class="card form-panel" aria-labelledby="tituloForm">
+        <div class="card-top">
+          <h2 id="tituloForm" class="card-heading">Registrar en Eventos</h2>
+          <span id="indicadorModo" class="mode-tag">Nuevo</span>
+        </div>
+
+        <form id="formDinamico" class="form-stack" novalidate>
+          <input type="hidden" id="idOriginalEdicion" value="">
+
+          <!-- 1. CAMPOS DE EVENTOS -->
+          <div class="campos-pestana" data-campos="Eventos">
+            <div class="row-flex">
+              <div class="form-group col-half">
+                <label for="ev_ID_Evento">ID_Evento *</label>
+                <input type="text" id="ev_ID_Evento" class="mono-text" placeholder="DES-2026-001">
+              </div>
+              <div class="form-group col-half">
+                <label for="ev_Fecha_Hora_Inicio">Fecha_Hora_Inicio *</label>
+                <input type="datetime-local" id="ev_Fecha_Hora_Inicio">
+              </div>
+            </div>
+
+            <div class="row-flex">
+              <div class="form-group col-half">
+                <label for="ev_Categoria">Categoria *</label>
+                <select id="ev_Categoria">
+                  <option value="">Seleccione...</option>
+                  <option value="Desastre Natural">Desastre Natural</option>
+                  <option value="Pandemia / Brote">Pandemia / Brote</option>
+                  <option value="Accidente">Accidente</option>
+                </select>
+              </div>
+              <div class="form-group col-half">
+                <label for="ev_Subtipo">Subtipo *</label>
+                <input type="text" id="ev_Subtipo" list="listaSubtipos" placeholder="Terremoto, Inundación, Vial...">
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="ev_Ubicacion_Geografica">Ubicacion_Geografica *</label>
+              <input type="text" id="ev_Ubicacion_Geografica" placeholder="Estado / Municipio / Parroquia o Lat, Lon">
+            </div>
+
+            <div class="row-flex">
+              <div class="form-group col-half">
+                <label for="ev_Nivel_Alerta">Nivel_Alerta *</label>
+                <select id="ev_Nivel_Alerta">
+                  <option value="Verde">Verde</option>
+                  <option value="Amarilla">Amarilla</option>
+                  <option value="Naranja">Naranja</option>
+                  <option value="Roja">Roja</option>
+                </select>
+              </div>
+              <div class="form-group col-half">
+                <label for="ev_Estado_Evento">Estado_Evento *</label>
+                <select id="ev_Estado_Evento">
+                  <option value="Activo">Activo</option>
+                  <option value="En Control">En Control</option>
+                  <option value="Cerrado">Cerrado</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2. CAMPOS DE EDAN_Desastres -->
+          <div class="campos-pestana oculto" data-campos="EDAN_Desastres">
+            <div class="row-flex">
+              <div class="form-group col-half">
+                <label for="ed_ID_Reporte">ID_Reporte *</label>
+                <input type="text" id="ed_ID_Reporte" class="mono-text" placeholder="EDAN-2026-001">
+              </div>
+              <div class="form-group col-half">
+                <label for="ed_ID_Evento">ID_Evento *</label>
+                <input type="text" id="ed_ID_Evento" class="mono-text select-id-evento" list="datalistEventos" placeholder="DES-2026-001">
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="ed_Fecha_Corte">Fecha_Corte *</label>
+              <input type="datetime-local" id="ed_Fecha_Corte">
+            </div>
+
+            <div class="row-flex">
+              <div class="form-group col-third">
+                <label for="ed_Fallecidos">Fallecidos</label>
+                <input type="number" id="ed_Fallecidos" min="0" value="0">
+              </div>
+              <div class="form-group col-third">
+                <label for="ed_Heridos">Heridos</label>
+                <input type="number" id="ed_Heridos" min="0" value="0">
+              </div>
+              <div class="form-group col-third">
+                <label for="ed_Desaparecidos">Desaparecidos</label>
+                <input type="number" id="ed_Desaparecidos" min="0" value="0">
+              </div>
+            </div>
+
+            <div class="row-flex">
+              <div class="form-group col-half">
+                <label for="ed_Damnificados">Damnificados</label>
+                <input type="number" id="ed_Damnificados" min="0" value="0">
+              </div>
+              <div class="form-group col-half">
+                <label for="ed_En_Albergues">En_Albergues</label>
+                <input type="number" id="ed_En_Albergues" min="0" value="0">
+              </div>
+            </div>
+
+            <div class="row-flex">
+              <div class="form-group col-third">
+                <label for="ed_Viviendas_Afectadas">Viv. Afectadas</label>
+                <input type="number" id="ed_Viviendas_Afectadas" min="0" value="0">
+              </div>
+              <div class="form-group col-third">
+                <label for="ed_Viviendas_Destruidas">Viv. Destruidas</label>
+                <input type="number" id="ed_Viviendas_Destruidas" min="0" value="0">
+              </div>
+              <div class="form-group col-third">
+                <label for="ed_Vias_Bloqueadas">Vías Bloqueadas</label>
+                <select id="ed_Vias_Bloqueadas">
+                  <option value="No">No</option>
+                  <option value="Sí">Sí</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="row-flex">
+              <div class="form-group col-half">
+                <label for="ed_Agua">Agua</label>
+                <select id="ed_Agua">
+                  <option value="Operativo">Operativo</option>
+                  <option value="Parcial">Parcial</option>
+                  <option value="Colapsado">Colapsado</option>
+                </select>
+              </div>
+              <div class="form-group col-half">
+                <label for="ed_Electricidad">Electricidad</label>
+                <select id="ed_Electricidad">
+                  <option value="Operativo">Operativo</option>
+                  <option value="Parcial">Parcial</option>
+                  <option value="Colapsado">Colapsado</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="row-flex">
+              <div class="form-group col-half">
+                <label for="ed_Comunicaciones">Comunicaciones</label>
+                <select id="ed_Comunicaciones">
+                  <option value="Operativo">Operativo</option>
+                  <option value="Parcial">Parcial</option>
+                  <option value="Colapsado">Colapsado</option>
+                </select>
+              </div>
+              <div class="form-group col-half">
+                <label for="ed_Salud">Salud</label>
+                <select id="ed_Salud">
+                  <option value="Operativo">Operativo</option>
+                  <option value="Parcial">Parcial</option>
+                  <option value="Colapsado">Colapsado</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="ed_Necesidades_Prioritarias">Necesidades_Prioritarias</label>
+              <input type="text" id="ed_Necesidades_Prioritarias" placeholder="Ej: Agua; Carpas; Medicinas">
+            </div>
+          </div>
+
+          <!-- 3. CAMPOS DE Vigilancia_Pandemias -->
+          <div class="campos-pestana oculto" data-campos="Vigilancia_Pandemias">
+            <div class="row-flex">
+              <div class="form-group col-half">
+                <label for="vp_ID_Corte">ID_Corte *</label>
+                <input type="text" id="vp_ID_Corte" class="mono-text" placeholder="EPI-2026-001">
+              </div>
+              <div class="form-group col-half">
+                <label for="vp_ID_Evento">ID_Evento *</label>
+                <input type="text" id="vp_ID_Evento" class="mono-text select-id-evento" list="datalistEventos" placeholder="PAN-2026-001">
+              </div>
+            </div>
+
+            <div class="row-flex">
+              <div class="form-group col-half">
+                <label for="vp_Fecha_Reporte">Fecha_Reporte *</label>
+                <input type="date" id="vp_Fecha_Reporte">
+              </div>
+              <div class="form-group col-half">
+                <label for="vp_Zona_Sector">Zona_Sector *</label>
+                <input type="text" id="vp_Zona_Sector" placeholder="Sector / Parroquia">
+              </div>
+            </div>
+
+            <div class="row-flex">
+              <div class="form-group col-third">
+                <label for="vp_Sospechosos">Sospechosos</label>
+                <input type="number" id="vp_Sospechosos" min="0" value="0">
+              </div>
+              <div class="form-group col-third">
+                <label for="vp_Confirmados_Nuevos">Conf. Nuevos</label>
+                <input type="number" id="vp_Confirmados_Nuevos" min="0" value="0">
+              </div>
+              <div class="form-group col-third">
+                <label for="vp_Confirmados_Acumulados">Conf. Acumulados</label>
+                <input type="number" id="vp_Confirmados_Acumulados" min="0" value="0">
+              </div>
+            </div>
+
+            <div class="row-flex">
+              <div class="form-group col-third">
+                <label for="vp_Activos">Activos</label>
+                <input type="number" id="vp_Activos" min="0" value="0">
+              </div>
+              <div class="form-group col-third">
+                <label for="vp_Recuperados">Recuperados</label>
+                <input type="number" id="vp_Recuperados" min="0" value="0">
+              </div>
+              <div class="form-group col-third">
+                <label for="vp_Fallecidos">Fallecidos</label>
+                <input type="number" id="vp_Fallecidos" min="0" value="0">
+              </div>
+            </div>
+
+            <div class="row-flex">
+              <div class="form-group col-half">
+                <label for="vp_Camas_Generales_Ocupadas">Camas Gen. Ocupadas</label>
+                <input type="number" id="vp_Camas_Generales_Ocupadas" min="0" value="0">
+              </div>
+              <div class="form-group col-half">
+                <label for="vp_Camas_Generales_Totales">Camas Gen. Totales</label>
+                <input type="number" id="vp_Camas_Generales_Totales" min="0" value="0">
+              </div>
+            </div>
+
+            <div class="row-flex">
+              <div class="form-group col-half">
+                <label for="vp_Camas_UCI_Ocupadas">Camas UCI Ocupadas</label>
+                <input type="number" id="vp_Camas_UCI_Ocupadas" min="0" value="0">
+              </div>
+              <div class="form-group col-half">
+                <label for="vp_Camas_UCI_Totales">Camas UCI Totales</label>
+                <input type="number" id="vp_Camas_UCI_Totales" min="0" value="0">
+              </div>
+            </div>
+            <p class="help-note">Porcentaje_Ocupacion_UCI se calcula automáticamente mediante fórmula en Google Sheets.</p>
+          </div>
+
+          <!-- 4. CAMPOS DE Registro_Accidentes -->
+          <div class="campos-pestana oculto" data-campos="Registro_Accidentes">
+            <div class="row-flex">
+              <div class="form-group col-half">
+                <label for="ac_ID_Siniestro">ID_Siniestro *</label>
+                <input type="text" id="ac_ID_Siniestro" class="mono-text" placeholder="SIN-2026-001">
+              </div>
+              <div class="form-group col-half">
+                <label for="ac_ID_Evento">ID_Evento *</label>
+                <input type="text" id="ac_ID_Evento" class="mono-text select-id-evento" list="datalistEventos" placeholder="ACC-2026-014">
+              </div>
+            </div>
+
+            <div class="row-flex">
+              <div class="form-group col-half">
+                <label for="ac_Hora_Llamada">Hora_Llamada *</label>
+                <input type="time" id="ac_Hora_Llamada">
+ </div>
+              <div class="form-group col-half">
+                <label for="ac_Hora_Arribo_Sitio">Hora_Arribo_Sitio *</label>
+                <input type="time" id="ac_Hora_Arribo_Sitio">
+              </div>
+            </div>
+            <p class="help-note">Tiempo de respuesta se calcula en Google Sheets con fórmula (=Hora_Arribo_Sitio - Hora_Llamada).</p>
+
+            <div class="row-flex">
+              <div class="form-group col-third">
+                <label for="ac_Triaje_Rojo">Triaje_Rojo</label>
+                <input type="number" id="ac_Triaje_Rojo" min="0" value="0">
+              </div>
+              <div class="form-group col-third">
+                <label for="ac_Triaje_Amarillo">Triaje_Amarillo</label>
+                <input type="number" id="ac_Triaje_Amarillo" min="0" value="0">
+              </div>
+              <div class="form-group col-third">
+                <label for="ac_Triaje_Verde">Triaje_Verde</label>
+                <input type="number" id="ac_Triaje_Verde" min="0" value="0">
+              </div>
+            </div>
+
+            <div class="row-flex">
+              <div class="form-group col-half">
+                <label for="ac_Triaje_Negro">Triaje_Negro</label>
+                <input type="number" id="ac_Triaje_Negro" min="0" value="0">
+              </div>
+              <div class="form-group col-half">
+                <label for="ac_Vehiculos_Involucrados">Vehiculos_Involucrados</label>
+                <input type="number" id="ac_Vehiculos_Involucrados" min="0" value="0">
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="ac_Materiales_Peligrosos">Materiales_Peligrosos (Sí/No + Código ONU)</label>
+              <input type="text" id="ac_Materiales_Peligrosos" placeholder="Ej: No o Sí - ONU 1203">
+            </div>
+
+            <div class="row-flex">
+              <div class="form-group col-half">
+                <label for="ac_Hospitales_Destino">Hospitales_Destino</label>
+                <input type="text" id="ac_Hospitales_Destino" placeholder="Hospital de referencia">
+              </div>
+              <div class="form-group col-half">
+                <label for="ac_Unidades_Desplegadas">Unidades_Desplegadas</label>
+                <input type="text" id="ac_Unidades_Desplegadas" placeholder="Ambulancias; Bomberos">
+              </div>
+            </div>
+          </div>
+
+          <datalist id="datalistEventos"></datalist>
+          <datalist id="listaSubtipos">
+            <option value="Terremoto">
+            <option value="Inundación">
+            <option value="Deslizamiento">
+            <option value="Vial">
+            <option value="Químico">
+            <option value="Virus">
+          </datalist>
+
+          <div class="form-actions-flex">
+            <button type="submit" id="btnGuardar" class="btn btn-primary flex-grow">Guardar</button>
+            <button type="button" id="btnCancelarEdicion" class="btn btn-outline oculto">Cancelar</button>
+          </div>
+        </form>
+      </section>
+
+    
+
+      <!--agregado-->
+      <!--Panel de Tabla con buscador-->
+      <section class="card table-panel" aria-labelledby="tituloTabla">
+        <div class="card-top">
+            <h2 id="tituloTabla" class="card-heading">Listado de Registros</h2>
+            <span id="estadoCarga" class="muted-text">Listo</span>
+        </div>
+
+        <div class="search-bar-flex">
+          <input type="search" id="buscarRegistro" placeholder="Buscar por ID, categoría,ubicación,alerta o estado...">
+          <button type="button" id="btnLimpiarBusqueda" class="btn btn-outline btn-sm">Limpiar</button>
+        </div>
+
+        <div class="table-wrap">
+          <table class="tabla-datos">
+            <thead id="cabeceraTablaDinamica"></thead>
+            <tbody id="cuerpoTablaDinamica">
+              <tr>
+                <td class="celda-vacia">Inicie sesión  o pulse "Mostrar/Actualizar".</td>                
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>     
+
+    </div>
+  </main>
+
+  <script src="js/api.js"></script>
+  <script src="js/vistas.js"></script>
+  <script src="js/controlador.js"></script>
+</body>
+</html>
