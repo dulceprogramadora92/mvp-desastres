@@ -1,0 +1,41 @@
+# MVP de Gesti�n de Eventos y Emergencias (ONG)
+
+
+
+Proyecto de **voluntariado unipersonal** para el registro y consulta de eventos operativos (desastres naturales, pandemias/brotes y accidentes) con interfaz web est�tica y almacenamiento en Google Sheets mediante Google Apps Script.
+
+
+
+> **Aviso importante sobre los datos y el funcionamiento:**
+
+> Los datos est�n en esta hoja de Google. Si quieren cambiar algo, editen aqu�. Si la app no carga, revisar que la hoja siga publicada y que el script de Apps Script siga implementado como aplicaci�n web.
+
+
+
+## Estructura del repositorio
+
+- `index.html`: Vista principal con login de operador, formulario y tabla de eventos.
+
+- `css/styles.css`: Estilos responsivos en Flexbox, paleta institucional y colores de alerta.
+
+- `js/api.js`: Funciones `fetch` (`listarRegistros`, `crearRegistro`, `actualizarRegistro`, `eliminarRegistro`) y URL del Web App.
+
+- `js/vistas.js`: Manipulaci�n del DOM (`renderizarTabla`, `limpiarFormulario`, `mostrarMensaje`).
+
+- `js/controlador.js`: Eventos de usuario, validaciones y coordinaci�n entre `api.js` y `vistas.js`.
+
+- `apps-script/codigo.gs`: Respaldo del c�digo que vive en **Extensiones -> Apps Script** dentro de la hoja de Google (no se ejecuta desde GitHub Pages).
+
+- `docs/`: `ALCANCE.md`, `DISENO.md`, `MANUAL_ONG.md` y `PLAN_PROYECTO.md`.
+
+
+
+## Despliegue r�pido
+
+1. Crear la hoja de Google con pesta�a `Eventos` (y opcionalmente `Lista_Blanca`).
+
+2. Pegar `apps-script/codigo.gs` en **Extensiones -> Apps Script**, guardar e **Implementar -> Nueva implementaci�n -> Aplicaci�n web**.
+
+3. Copiar la URL `/exec` en `js/api.js` (`URL_WEB_APP`).
+
+4. Subir los archivos del frontend a GitHub Pages (rama principal / carpeta ra�z).
