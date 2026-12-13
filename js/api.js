@@ -87,49 +87,29 @@ const ApiService = (() => {
 
 
   async function enviarPost(accion, hoja, payloadExtra) {
+  const cuerpo = {
+    accion,
+    hoja,
+    correo: sesionActual.correo,
+    clave: sesionActual.clave,
+    ...payloadExtra
+  };
 
-    const cuerpo = {
-
-      accion,
-
-      hoja,
-
-      correo: sesionActual.correo,
-
-      clave: sesionActual.clave,
-
-      ...payloadExtra
-
-    };
-
-
-
-    const res = await fetch(URL_WEB_APP, {
-
-      method: 'POST',
-
-      headers: {
-
-        'Content-Type': 'text/plain;charset=utf-8'
-
-      },
-
-      body: JSON.stringify(cuerpo)
-
-    });
-
-
-
-    if (!res.ok) {
-
-      throw new Error(`Error de red en ${accion} (${hoja}, HTTP ${res.status})`);
-
-    }
-
-    return await res.json();
-
+  const formData = new URLSearchParams();
+  for (const key in cuerpo) {
+    const valor = typeof cuerpo[key] === 'object' ? JSON.stringify(cuerpo[key]) : cuerpo[key];
+    formData.append(key, valor);
   }
 
+  await fetch(URL_WEB_APP, {
+    method: 'POST',
+    mode: 'no-cors',
+    body: formData
+  });
+  
+
+  return { ok: true, mensaje: 'Enviado (sin confirmación del servidor)' };
+}
 
 
   async function crearRegistro(hoja, datos) {
