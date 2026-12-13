@@ -6,7 +6,7 @@
 
 const ApiService = (() => {
 
-  const URL_WEB_APP = 'https://script.google.com/macros/s/AKfycbxlhSSSWdyaVpbUSoXR4me89q2VlNNaVwiN2msNjQ5Yj9nNnOWgLlLt5abnGR4kCiUZ/exec';
+  const URL_WEB_APP ='//corsproxy.io/?'+'https://script.google.com/macros/s/AKfycbxlhSSSWdyaVpbUSoXR4me89q2VlNNaVwiN2msNjQ5Yj9nNnOWgLlLt5abnGR4kCiUZ/exec';
 
 
 
@@ -95,23 +95,18 @@ const ApiService = (() => {
     ...payloadExtra
   };
 
-  const formData = new URLSearchParams();
-  for (const key in cuerpo) {
-    const valor = typeof cuerpo[key] === 'object' ? JSON.stringify(cuerpo[key]) : cuerpo[key];
-    formData.append(key, valor);
-  }
-
-  await fetch(URL_WEB_APP, {
+  const res = await fetch(URL_WEB_APP, {
     method: 'POST',
-    mode: 'no-cors',
-    body: formData
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(cuerpo)
   });
+
+  if (!res.ok) {
+    throw new Error(`Error de red en ${accion} (${hoja}, HTTP ${res.status})`);
+  }
+  return await res.json();
+    }
   
-
-  return { ok: true, mensaje: 'Enviado (sin confirmación del servidor)' };
-}
-
-
   async function crearRegistro(hoja, datos) {
 
     return await enviarPost('crear', hoja, { datos });
