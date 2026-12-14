@@ -6,7 +6,7 @@
 
 const ApiService = (() => {
 
-  const URL_WEB_APP ='//corsproxy.io/?'+'https://script.google.com/macros/s/AKfycbxlhSSSWdyaVpbUSoXR4me89q2VlNNaVwiN2msNjQ5Yj9nNnOWgLlLt5abnGR4kCiUZ/exec';
+  const URL_WEB_APP ='https://script.google.com/macros/s/AKfycbxlhSSSWdyaVpbUSoXR4me89q2VlNNaVwiN2msNjQ5Yj9nNnOWgLlLt5abnGR4kCiUZ/exec';
 
 
 
