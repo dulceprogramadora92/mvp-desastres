@@ -86,26 +86,26 @@ const ApiService = (() => {
 
 
 
-  async function enviarPost(accion, hoja, payloadExtra) {
-  const cuerpo = {
-    accion,
-    hoja,
-    correo: sesionActual.correo,
-    clave: sesionActual.clave,
-    ...payloadExtra
-  };
+   async function enviarPost(accion, hoja, payloadExtra) {
+    const params = new URLSearchParams({
+      accion,
+      hoja,
+      correo: sesionActual.correo,
+      clave: sesionActual.clave,
+      payload: JSON.stringify(payloadExtra)
+    });
 
-  const res = await fetch(URL_WEB_APP, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify(cuerpo)
-  });
+    const res = await fetch(`${URL_WEB_APP}?${params.toString()}`, {
+      method: 'GET'
+    });
 
-  if (!res.ok) {
-    throw new Error(`Error de red en ${accion} (${hoja}, HTTP ${res.status})`);
-  }
-  return await res.json();
+    if (!res.ok) {
+      throw new Error(`Error de red en ${accion} (${hoja}, HTTP ${res.status})`);
     }
+    return await res.json();
+  }
+
+  
   
   async function crearRegistro(hoja, datos) {
 
